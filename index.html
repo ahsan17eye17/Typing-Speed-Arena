@@ -1,0 +1,732 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Typing Speed Arena</title>
+<link rel="manifest"href=="manifest.json" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow-x: hidden;
+    }
+
+    #ribbon-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 50;
+    }
+    .ribbon {
+      position: fixed;
+      top: -24px;
+      width: 10px;
+      height: 22px;
+      border-radius: 3px;
+      opacity: 0.95;
+      animation: ribbonFall linear forwards;
+    }
+    @keyframes ribbonFall {
+      0% { transform: translate3d(0, -24px, 0) rotate(0deg); opacity: 1; }
+      100% { transform: translate3d(var(--drift, 40px), 105vh, 0) rotate(var(--spin, 680deg)); opacity: 0.9; }
+    }
+
+    #loader {
+      position: fixed;
+      inset: 0;
+      background: #0d1117;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+    #loader.hide { opacity: 0; transform: scale(1.04); pointer-events: none; }
+    .key-icon {
+      width: 68px;
+      height: 68px;
+      border-radius: 14px;
+      background: #161b22;
+      border: 2px solid #58a6ff;
+      box-shadow: 0 6px 0 #1f6feb, 0 0 24px rgba(88, 166, 255, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 800;
+      color: #58a6ff;
+      margin-bottom: 20px;
+      animation: keyPress 1.1s infinite ease-in-out;
+    }
+    @keyframes keyPress {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(5px); }
+    }
+    .brand { font-size: 1.5rem; font-weight: 700; letter-spacing: 1px; margin-bottom: 16px; }
+    .brand span { color: #58a6ff; }
+    .cursor {
+      display: inline-block;
+      width: 3px;
+      height: 1.15em;
+      background: #58a6ff;
+      vertical-align: middle;
+      margin-left: 4px;
+      animation: blink 0.7s infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+    .bar-wrap { width: 240px; height: 6px; background: #21262d; border-radius: 99px; overflow: hidden; }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #1f6feb, #58a6ff);
+      border-radius: 99px;
+      transition: width 0.15s ease;
+    }
+    .status { margin-top: 10px; font-size: 0.85rem; color: #8b949e; }
+
+    #device-screen {
+      display: none;
+      width: 100%;
+      max-width: 560px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 28px 22px;
+      text-align: center;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+    #device-screen.show { display: block; }
+    #device-screen h2 { font-size: 1.4rem; margin-bottom: 8px; }
+    #device-screen p { color: #8b949e; font-size: 0.92rem; margin-bottom: 22px; }
+
+    .device-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .device-card {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 14px;
+      padding: 22px 14px;
+      cursor: pointer;
+      transition: 0.2s;
+      color: #e6edf3;
+    }
+    .device-card:hover { border-color: #58a6ff; transform: translateY(-3px); }
+    .device-badge {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(88, 166, 255, 0.14);
+      color: #58a6ff;
+      font-weight: 800;
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+    }
+    .device-title { font-size: 1.05rem; font-weight: 700; margin-bottom: 4px; }
+    .device-sub { font-size: 0.8rem; color: #8b949e; }
+
+    #app {
+      display: none;
+      width: 100%;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+    #app.show { display: block; }
+    #app.mode-desktop { max-width: 780px; }
+    #app.mode-mobile {
+      max-width: 390px;
+      min-height: 640px;
+      padding: 16px 14px;
+      border-radius: 24px;
+    }
+    #app.mode-mobile .stats { grid-template-columns: repeat(3, 1fr); }
+    #app.mode-mobile .prompt-box { font-size: 1.02rem; line-height: 1.8; min-height: 135px; padding: 14px; }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .left-group { display: flex; align-items: center; gap: 8px; }
+    .back-btn {
+      background: #21262d;
+      color: #e6edf3;
+      border: 1px solid #30363d;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .back-btn:hover { border-color: #58a6ff; }
+    .title { font-size: 1.1rem; font-weight: 700; }
+    .title span { color: #58a6ff; }
+    .device-tag {
+      font-size: 0.72rem;
+      background: #21262d;
+      color: #8b949e;
+      padding: 3px 7px;
+      border-radius: 6px;
+      margin-left: 4px;
+    }
+    .level-pill {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #58a6ff;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .stat-box {
+      background: #0d1117;
+      border: 1px solid #21262d;
+      border-radius: 10px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+    .stat-val { font-size: 1.12rem; font-weight: 700; color: #58a6ff; }
+    .stat-lbl { font-size: 0.68rem; color: #8b949e; margin-top: 2px; }
+
+    .prompt-box {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 1.15rem;
+      line-height: 1.85;
+      min-height: 140px;
+      max-height: 260px;
+      overflow-y: auto;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      user-select: none;
+      cursor: text;
+    }
+    .char { color: #6e7681; }
+    .char.correct { color: #3fb950; }
+    .char.wrong { color: #f85149; background: rgba(248, 81, 73, 0.18); border-radius: 3px; }
+    .char.current { border-bottom: 2px solid #58a6ff; color: #e6edf3; }
+
+    #hidden-input { opacity: 0; position: fixed; top: -100px; left: -100px; }
+
+    .actions { display: flex; justify-content: flex-end; align-items: center; margin-top: 12px; }
+    .btn {
+      background: #21262d;
+      color: #e6edf3;
+      border: 1px solid #30363d;
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: #58a6ff; }
+    .btn.primary { background: #3fb950; border-color: #2ea043; color: #0d1117; font-weight: 800; }
+    .btn.primary:hover { background: #56d364; }
+
+    #results {
+      display: none;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 18px;
+      margin-top: 14px;
+      text-align: center;
+    }
+    #results.show { display: block; }
+    #result-title { font-size: 1.2rem; color: #3fb950; }
+    #result-sub { color: #8b949e; font-size: 0.86rem; margin-top: 4px; }
+    .res-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 16px; }
+    .res-item { background: #161b22; padding: 12px; border-radius: 10px; border: 1px solid #21262d; }
+    .res-num { font-size: 1.32rem; font-weight: 800; color: #58a6ff; }
+
+    @media (max-width: 640px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 520px) {
+      .device-grid { grid-template-columns: 1fr; }
+      .res-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="ribbon-layer"></div>
+
+  <div id="loader">
+    <div class="key-icon">LVL</div>
+    <div class="brand">TYPING <span>ARENA</span><span class="cursor"></span></div>
+    <div class="bar-wrap"><div class="bar-fill" id="bar"></div></div>
+    <div class="status" id="status">Warming up keys... 0%</div>
+  </div>
+
+  <div id="device-screen">
+    <h2>Choose Your Device</h2>
+    <p>Select your device to load the matching layout.</p>
+    <div class="device-grid">
+      <button class="device-card" onclick="selectDevice('mobile')">
+        <div class="device-badge">PHONE</div>
+        <div class="device-title">Mobile GUI</div>
+        <div class="device-sub">Phone screen layout</div>
+      </button>
+      <button class="device-card" onclick="selectDevice('desktop')">
+        <div class="device-badge">PC / LAPTOP</div>
+        <div class="device-title">Laptop / Computer GUI</div>
+        <div class="device-sub">Wide desktop arena</div>
+      </button>
+    </div>
+  </div>
+
+  <div id="app">
+    <div class="top-bar">
+      <div class="left-group">
+        <button class="back-btn" onclick="backToDevice()">Back</button>
+        <div class="title">
+          TYPING <span>ARENA</span>
+          <span class="device-tag" id="device-label">PC</span>
+        </div>
+      </div>
+      <div class="level-pill" id="level-pill">Level 1 / 50 • 30s (1/3)</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-val" id="time-val">30s</div>
+        <div class="stat-lbl">TIME</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="wpm-val">0</div>
+        <div class="stat-lbl">WPM</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="acc-val">0%</div>
+        <div class="stat-lbl">ACCURACY</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="words-val">0</div>
+        <div class="stat-lbl">WORDS</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="best-val">0</div>
+        <div class="stat-lbl">BEST WPM</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="lvl-val">1/50</div>
+        <div class="stat-lbl">LEVEL</div>
+      </div>
+    </div>
+
+    <div class="prompt-box" id="prompt-box" onclick="focusInput()"></div>
+    <input type="text" id="hidden-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+
+    <div class="actions">
+      <button class="btn" onclick="hardResetAllLevels()">Reset</button>
+    </div>
+
+    <div id="results">
+      <h3 id="result-title">Round Finished</h3>
+      <p id="result-sub"></p>
+      <div class="res-grid">
+        <div class="res-item">
+          <div class="res-num" id="final-wpm">0</div>
+          <div class="stat-lbl">FINAL WPM</div>
+        </div>
+        <div class="res-item">
+          <div class="res-num" id="final-acc">0%</div>
+          <div class="stat-lbl">ACCURACY</div>
+        </div>
+        <div class="res-item">
+          <div class="res-num" id="final-best-wpm">0</div>
+          <div class="stat-lbl">BEST WPM</div>
+        </div>
+      </div>
+      <button class="btn primary" id="next-btn" onclick="handleNextAction()" style="display:none;">Next</button>
+      <button class="btn" onclick="retryCurrentStage()" style="margin-left:6px;">Try Again</button>
+    </div>
+  </div>
+
+  <script>
+    const MAX_LEVEL = 50;
+    const STAGE_TIMES = [30, 25, 15];
+
+    const SENTENCE_LIBRARY = [
+      "Focus on clean rhythm and steady fingers.",
+      "Small daily practice builds strong typing speed.",
+      "Stay calm on every key and keep your focus alive.",
+      "Sharp eyes and relaxed hands help you type faster.",
+      "Consistency beats speed when you practice every day.",
+      "Accuracy builds real momentum on any keyboard.",
+      "Clean code and calm focus turn ideas into fast apps.",
+      "Every round is a fresh chance to beat your best score.",
+      "Smooth word flow starts when you stop rushing letters.",
+      "Keep your posture relaxed and let your fingers glide.",
+      "Short focused rounds train your brain to react quickly.",
+      "Good rhythm turns difficult words into easy patterns.",
+      "Patience on tricky keys prevents careless mistakes later.",
+      "A steady pace often finishes faster than frantic typing.",
+      "Practice without tension so your hands stay light and quick.",
+      "Trust your muscle memory and look slightly ahead in the line.",
+      "Every completed line sharpens both your focus and speed.",
+      "Stay consistent through thirty, twenty-five, and fifteen seconds.",
+      "Clear focus today makes every future typing level feel easier.",
+      "Great typing habits are built one clean sentence at a time.",
+      "Keep your eyes moving forward while your fingers follow smoothly.",
+      "Even tough words become natural once you repeat them calmly.",
+      "Avoid panicking on a single typo; stay locked into the rhythm.",
+      "Strong fundamentals keep your accuracy high as sentences grow longer.",
+      "Each new level brings a fresh sentence and a sharper test of focus.",
+      "Breathe evenly, keep your wrists easy, and maintain steady control.",
+      "Speed grows naturally when precision stays your top priority.",
+      "Every challenge pushes your reflexes a little further forward.",
+      "Stay alert at the end of long lines where rushing often happens.",
+      "Disciplined practice turns average typing into confident speed.",
+      "Let each word connect smoothly into the next without hesitation.",
+      "Focus on the current word while your eyes spot the next phrase.",
+      "Longer sentences reward calm stamina more than sudden bursts.",
+      "Keep your rhythm unbroken from the first letter to the final dot.",
+      "Smart practice beats long tired sessions every single time.",
+      "Watch punctuation closely so your flow stays clean and accurate.",
+      "Every stage you clear proves your focus is getting stronger.",
+      "Stay composed when the clock drops lower and the text gets longer.",
+      "Consistent effort across levels builds lasting typing confidence.",
+      "Keep your fingers balanced over home keys for quicker transitions.",
+      "Longer lines test true endurance; stay smooth from start to finish.",
+      "A calm mind reads faster and guides your fingers with less effort.",
+      "Do not chase wild speed; build controlled velocity step by step.",
+      "Each higher level adds more length so your focus must stay sharp.",
+      "Clean accuracy on long lines separates casual typing from mastery.",
+      "Stay steady through every twist, space, and word in the challenge.",
+      "Your best speed comes when effort feels smooth rather than forced.",
+      "Push through the final stretch with clean control and zero panic.",
+      "Reaching the top tiers takes patience, focus, and steady practice.",
+      "Mastering fifty progressive levels shows real dedication and control."
+    ];
+
+    const EXTRA_EXPANSIONS = [
+      " Keep your eyes ahead and keep every keystroke clean.",
+      " Steady focus turns long lines into smooth progress.",
+      " Stay calm, watch every word, and finish strong.",
+      " Clean rhythm carries you through every longer phrase.",
+      " Sharp attention keeps your accuracy steady to the end."
+    ];
+
+    function buildAll50Levels() {
+      const levels = [];
+      for (let lvl = 1; lvl <= MAX_LEVEL; lvl++) {
+        const base = SENTENCE_LIBRARY[lvl - 1];
+        const stage1 = base;
+        const stage2 = `${base}${EXTRA_EXPANSIONS[lvl % EXTRA_EXPANSIONS.length]}`;
+        const stage3 = `${stage2}${EXTRA_EXPANSIONS[(lvl + 2) % EXTRA_EXPANSIONS.length]}`;
+        levels.push([stage1, stage2, stage3]);
+      }
+      return levels;
+    }
+
+    const ALL_LEVELS = buildAll50Levels();
+
+    let selectedDevice = localStorage.getItem("arena_device") || null;
+    let level = Math.min(MAX_LEVEL, Math.max(1, Number(localStorage.getItem("arena_level") || 1)));
+    let stageIndex = Math.min(2, Math.max(0, Number(localStorage.getItem("arena_stage") || 0)));
+
+    let modeSeconds = STAGE_TIMES[stageIndex];
+    let timeLeft = modeSeconds;
+    let timerId = null;
+    let started = false;
+    let finished = false;
+    let lineCompleted = false;
+
+    let targetText = "";
+    let typedIndex = 0;
+    let correctChars = 0;
+    let wrongAlphabets = 0;
+    let bestWpm = Number(localStorage.getItem("arena_best_wpm") || 0);
+
+    const promptBox = document.getElementById("prompt-box");
+    const hiddenInput = document.getElementById("hidden-input");
+    const app = document.getElementById("app");
+    const deviceScreen = document.getElementById("device-screen");
+    const ribbonLayer = document.getElementById("ribbon-layer");
+
+    document.getElementById("best-val").textContent = bestWpm;
+
+    function autoSaveProgress() {
+      localStorage.setItem("arena_level", String(level));
+      localStorage.setItem("arena_stage", String(stageIndex));
+      if (selectedDevice) {
+        localStorage.setItem("arena_device", selectedDevice);
+      }
+    }
+
+    function launchRibbons() {
+      ribbonLayer.innerHTML = "";
+      const colors = ["#58a6ff", "#3fb950", "#f85149", "#d29922", "#bc8cff", "#ff7b72"];
+      for (let i = 0; i < 65; i++) {
+        const el = document.createElement("div");
+        el.className = "ribbon";
+        el.style.left = (Math.random() * 100) + "vw";
+        el.style.background = colors[i % colors.length];
+        el.style.width = (7 + Math.random() * 7) + "px";
+        el.style.height = (14 + Math.random() * 14) + "px";
+        el.style.animationDuration = (2.2 + Math.random() * 1.8) + "s";
+        el.style.animationDelay = (Math.random() * 0.45) + "s";
+        el.style.setProperty("--drift", ((Math.random() - 0.5) * 180) + "px");
+        el.style.setProperty("--spin", ((Math.random() > 0.5 ? 1 : -1) * (420 + Math.random() * 540)) + "deg");
+        ribbonLayer.appendChild(el);
+      }
+      setTimeout(() => { ribbonLayer.innerHTML = ""; }, 4500);
+    }
+
+    function updateLevelUI() {
+      modeSeconds = STAGE_TIMES[stageIndex];
+      timeLeft = modeSeconds;
+      targetText = ALL_LEVELS[level - 1][stageIndex];
+      autoSaveProgress();
+
+      document.getElementById("lvl-val").textContent = `${level}/${MAX_LEVEL}`;
+      document.getElementById("level-pill").textContent = `Level ${level}/${MAX_LEVEL} • ${modeSeconds}s (${stageIndex + 1}/3)`;
+      document.getElementById("time-val").textContent = timeLeft + "s";
+    }
+
+    function selectDevice(device) {
+      selectedDevice = device;
+      autoSaveProgress();
+      deviceScreen.classList.remove("show");
+      app.classList.remove("mode-mobile", "mode-desktop");
+      app.classList.add("show", device === "mobile" ? "mode-mobile" : "mode-desktop");
+      document.getElementById("device-label").textContent = device === "mobile" ? "PHONE" : "PC / LAPTOP";
+      retryCurrentStage();
+      focusInput();
+    }
+
+    function backToDevice() {
+      autoSaveProgress();
+      clearInterval(timerId);
+      started = false;
+      finished = false;
+      app.classList.remove("show");
+      deviceScreen.classList.add("show");
+    }
+
+    function calculateWpm(wordsCount, elapsedSeconds) {
+      if (!started || wordsCount <= 0) return 0;
+      const mins = Math.max(0.05, elapsedSeconds / 60);
+      return Math.round(wordsCount / mins);
+    }
+
+    function calculateAlphabetAccuracy(typedLen, mistakes) {
+      if (typedLen <= 0) return 0;
+      return Math.max(0, Math.min(100, 100 - mistakes));
+    }
+
+    function renderText() {
+      const currentVal = hiddenInput.value;
+      let html = "";
+      let liveCorrect = 0;
+
+      for (let i = 0; i < targetText.length; i++) {
+        const ch = targetText[i] === " " ? "&nbsp;" : targetText[i];
+        if (i < currentVal.length) {
+          if (currentVal[i] === targetText[i]) {
+            html += `<span class="char correct">${ch}</span>`;
+            liveCorrect++;
+          } else {
+            html += `<span class="char wrong">${ch}</span>`;
+          }
+        } else if (i === currentVal.length) {
+          html += `<span class="char current">${ch}</span>`;
+        } else {
+          html += `<span class="char">${ch}</span>`;
+        }
+      }
+
+      promptBox.innerHTML = html;
+      correctChars = liveCorrect;
+      typedIndex = currentVal.length;
+
+      const typedWordsCount = currentVal.trim() ? currentVal.trim().split(/\s+/).length : 0;
+      const elapsedSec = Math.max(1, modeSeconds - timeLeft);
+      const wpm = calculateWpm(typedWordsCount, elapsedSec);
+      const acc = calculateAlphabetAccuracy(typedIndex, wrongAlphabets);
+
+      document.getElementById("wpm-val").textContent = wpm;
+      document.getElementById("acc-val").textContent = acc + "%";
+      document.getElementById("words-val").textContent = typedWordsCount;
+
+      if (typedIndex >= targetText.length && !finished) {
+        finishRound(true, wpm, acc);
+      }
+    }
+
+    function startTimer() {
+      if (started || finished) return;
+      started = true;
+      timerId = setInterval(() => {
+        timeLeft--;
+        document.getElementById("time-val").textContent = timeLeft + "s";
+        renderText();
+        if (timeLeft <= 0) {
+          const val = hiddenInput.value;
+          const typedWordsCount = val.trim() ? val.trim().split(/\s+/).length : 0;
+          const finalWpm = calculateWpm(typedWordsCount, modeSeconds);
+          const finalAcc = calculateAlphabetAccuracy(val.length, wrongAlphabets);
+          finishRound(false, finalWpm, finalAcc);
+        }
+      }, 1000);
+    }
+
+    function finishRound(completedFullText, finalWpm, finalAcc) {
+      if (finished) return;
+      finished = true;
+      clearInterval(timerId);
+      hiddenInput.blur();
+
+      lineCompleted = completedFullText;
+      autoSaveProgress();
+
+      if (lineCompleted && finalWpm > bestWpm) {
+        bestWpm = finalWpm;
+        localStorage.setItem("arena_best_wpm", String(bestWpm));
+        document.getElementById("best-val").textContent = bestWpm;
+      }
+
+      document.getElementById("final-wpm").textContent = finalWpm;
+      document.getElementById("final-acc").textContent = finalAcc + "%";
+      document.getElementById("final-best-wpm").textContent = bestWpm;
+
+      const resTitle = document.getElementById("result-title");
+      const resSub = document.getElementById("result-sub");
+      const nextBtn = document.getElementById("next-btn");
+
+      if (lineCompleted) {
+        resTitle.textContent = "Congratulations 🎉🎉🎉";
+        launchRibbons();
+        resSub.textContent = stageIndex < 2
+          ? "Line 100% complete! Ready for the next round."
+          : (level < MAX_LEVEL ? `Level ${level} complete! Next round starts Level ${level + 1}.` : "All 50 levels completed!");
+        nextBtn.textContent = "Next";
+        nextBtn.style.display = "inline-block";
+      } else {
+        resTitle.textContent = "Line Incomplete";
+        resSub.textContent = "Finish the full line to unlock Congratulations and Next.";
+        nextBtn.style.display = "none";
+      }
+
+      document.getElementById("results").classList.add("show");
+    }
+
+    function handleNextAction() {
+      if (!lineCompleted) return;
+      if (stageIndex < 2) {
+        stageIndex++;
+      } else if (level < MAX_LEVEL) {
+        stageIndex = 0;
+        level++;
+      } else {
+        stageIndex = 0;
+        level = 1;
+      }
+      autoSaveProgress();
+      retryCurrentStage();
+    }
+
+    function retryCurrentStage() {
+      clearInterval(timerId);
+      started = false;
+      finished = false;
+      lineCompleted = false;
+      wrongAlphabets = 0;
+      hiddenInput.value = "";
+
+      updateLevelUI();
+      document.getElementById("wpm-val").textContent = "0";
+      document.getElementById("acc-val").textContent = "0%";
+      document.getElementById("words-val").textContent = "0";
+      document.getElementById("results").classList.remove("show");
+
+      renderText();
+      focusInput();
+    }
+
+    function hardResetAllLevels() {
+      level = 1;
+      stageIndex = 0;
+      localStorage.setItem("arena_level", "1");
+      localStorage.setItem("arena_stage", "0");
+      retryCurrentStage();
+    }
+
+    function focusInput() {
+      if (!finished) hiddenInput.focus();
+    }
+
+    hiddenInput.addEventListener("input", () => {
+      if (finished) {
+        hiddenInput.value = "";
+        return;
+      }
+      const val = hiddenInput.value;
+      if (!started && val.length > 0) {
+        startTimer();
+      }
+      if (val.length > typedIndex) {
+        const idx = val.length - 1;
+        if (idx < targetText.length && val[idx] !== targetText[idx]) {
+          wrongAlphabets++;
+        }
+      }
+      renderText();
+    });
+
+    window.addEventListener("beforeunload", autoSaveProgress);
+
+    const bar = document.getElementById("bar");
+    const status = document.getElementById("status");
+    const loader = document.getElementById("loader");
+
+    let progress = 0;
+    const steps = ["Warming up keys...", "Loading 50 levels...", "Calibrating WPM..."];
+    updateLevelUI();
+    renderText();
+
+    const loadTimer = setInterval(() => {
+      progress += Math.floor(Math.random() * 18) + 12;
+      if (progress >= 100) {
+        progress = 100;
+        clearInterval(loadTimer);
+        bar.style.width = "100%";
+        status.textContent = "Ready! 100%";
+        setTimeout(() => {
+          loader.classList.add("hide");
+          if (selectedDevice) {
+            selectDevice(selectedDevice);
+          } else {
+            deviceScreen.classList.add("show");
+          }
+        }, 320);
+      } else {
+        bar.style.width = progress + "%";
+        status.textContent = `${steps[Math.min(2, Math.floor(progress / 35))]} ${progress}%`;
+      }
+    }, 160);
+  </script>
+</body>
+</html>
